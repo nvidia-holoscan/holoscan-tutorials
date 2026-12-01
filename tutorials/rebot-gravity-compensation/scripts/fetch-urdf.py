@@ -22,6 +22,8 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
+from defusedxml.ElementTree import fromstring
+
 REPOSITORY = "https://github.com/Seeed-Projects/reBotArm_control_py.git"
 REVISION = "1bcd81b22c182ec257bf04f5746e1e3d556a5f1c"
 MODEL_PATH = "urdf/DM/urdf/ReBot_Arm_DM.urdf"
@@ -44,7 +46,7 @@ def fetch_urdf(destination: Path) -> None:
     if digest != SOURCE_SHA256:
         raise RuntimeError(f"URDF checksum mismatch: expected {SOURCE_SHA256}, got {digest}")
 
-    model = ET.fromstring(source)
+    model = fromstring(source)
     for parent in model.iter():
         for child in list(parent):
             if child.tag in {"visual", "collision", "material"}:

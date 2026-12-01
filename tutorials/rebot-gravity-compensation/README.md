@@ -53,10 +53,10 @@ The Seeed URDF is fetched during setup because its license provenance is unconfi
 From the `tutorials/rebot-gravity-compensation` directory on the Linux host connected to the arm:
 
 ```bash
-python3.12 scripts/fetch-urdf.py
 python3.12 -m venv build/python-venv
 build/python-venv/bin/python -m pip install --only-binary=:all: -r requirements-python.txt
 build/python-venv/bin/python -m pip check
+build/python-venv/bin/python scripts/fetch-urdf.py
 ```
 
 Check the serial device and motor IDs in the arm's [configuration file](config/rebotarm_dm.yaml). The [technical guide](docs/technical-guide.md) covers configuration, the math, and hardware startup.

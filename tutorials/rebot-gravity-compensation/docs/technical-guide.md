@@ -17,8 +17,8 @@ Python validates the YAML with `hsdk.config.parse()`, reads it through PyYAML, a
 Install HSDK 5.0 with its development components, a C++20 compiler, CMake 4 or newer, Ninja, Git, Rust/Cargo, and Python 3.12 or newer. The tested SDK build is 5.0.0.7. Setup needs network access to clone the pinned Seeed model repository, install Python wheels, clone motorbridge, and download its locked Cargo dependencies from crates.io. Then run:
 
 ```bash
-python3.12 scripts/fetch-urdf.py
 ./scripts/bootstrap-deps.sh
+.venv/bin/python scripts/fetch-urdf.py
 cmake --preset default
 cmake --build --preset default
 ctest --preset default
@@ -132,6 +132,12 @@ build/python-venv/bin/python python/gravity_compensation.py --cpu 2
 Affinity fixes placement; reserving the CPU from other tasks is a separate Linux operation. An administrator can create a cgroup v2 partition with `cpuset.cpus.partition=isolated`, reserving entire physical cores and their SMT siblings. Put helper threads on another reserved core and keep the control partition on its own. This can be changed at runtime without rebuilding the kernel or changing boot parameters. IRQs, timers, and per-CPU kernel work can still interrupt execution. See the [Linux cpuset documentation](https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html#cpuset).
 
 ## Tests without hardware
+
+The fetch script's checksum and XML tests need only the Python dependencies installed above:
+
+```bash
+build/python-venv/bin/python tests/test_fetch_urdf.py
+```
 
 After fetching the model and completing the C++ build above, run the Python tests using the same fake motor ABI:
 
