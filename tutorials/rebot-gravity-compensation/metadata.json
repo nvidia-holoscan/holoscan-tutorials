@@ -13,8 +13,9 @@
       "Python",
       "C++"
     ],
-    "version": "1.0.0",
+    "version": "1.0.1",
     "changelog": {
+      "1.0.1": "Reject XML entity declarations when fetching the robot model and update dependency setup instructions",
       "1.0.0": "Initial release"
     },
     "holoscan_sdk": {

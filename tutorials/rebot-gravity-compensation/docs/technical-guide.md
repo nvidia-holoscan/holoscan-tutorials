@@ -133,11 +133,13 @@ Affinity fixes placement; reserving the CPU from other tasks is a separate Linux
 
 ## Tests without hardware
 
-The fetch script's checksum and XML tests need only the Python dependencies installed above:
+The fetch script's checksum and XML tests need only the dependencies installed by either setup path. Use the environment from the Python example:
 
 ```bash
 build/python-venv/bin/python tests/test_fetch_urdf.py
 ```
+
+Or, after the C++ dependency bootstrap, use `.venv/bin/python tests/test_fetch_urdf.py`.
 
 After fetching the model and completing the C++ build above, run the Python tests using the same fake motor ABI:
 
