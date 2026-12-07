@@ -270,6 +270,7 @@ JointState Robot::read_state(std::chrono::milliseconds timeout) try {
       }
       const auto age = std::chrono::nanoseconds(metadata.feedback_age_ns);
       // Owned motors only reply to commands, so waiting cannot refresh them.
+      // This is an early check; send_mit bounds the age of the returned sample.
       require(!p.owned[i] || age < max_age,
               "stale motor feedback: " + p.cfg.joints[i].name + " last replied " +
                   std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(age).count()) + " ms ago");

@@ -193,6 +193,7 @@ class Robot:
                             continue
                         state, age_ns = snapshot.state, round(snapshot.feedback_age_s * 1e9)
                         # Owned motors only reply to commands, so waiting cannot refresh them.
+                        # This is an early check; send_command bounds the age of the returned sample.
                         require(not owned or age_ns < max_age_ns,
                                 f"stale motor feedback: {joint.name} last replied {age_ns // 1_000_000} ms ago")
                         require(all(math.isfinite(v) for v in (state.pos, state.vel, state.torq)),
