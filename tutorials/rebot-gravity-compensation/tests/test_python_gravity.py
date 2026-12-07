@@ -66,6 +66,10 @@ def drop_command_keep_feedback(robot, command):
             motor.request_feedback()
 
 
+def sleep_until(monotonic_ns):
+    time.sleep(max(0, monotonic_ns - time.monotonic_ns()) / 1e9)
+
+
 class GravityTests(unittest.TestCase):
     def setUp(self):
         self.config, self.parameters = load_configuration(CONFIG)
@@ -256,11 +260,31 @@ class HardwareGraphTests(unittest.TestCase):
         self.prepare()
         controller = GravityCompensation(self.config, self.parameters)
         controller.initialize()
-        command = controller.compute(self.robot.read_state(1), **self.parameters.operator_kwargs())
+        state = self.robot.read_state(1)
+        command = controller.compute(state, **self.parameters.operator_kwargs())
         self.fake.fake_freeze(1)
-        time.sleep(self.config.watchdog_ms / 1000)
-        with self.assertRaisesRegex(ValueError, "expired|not recent"):
-            self.robot.send_command(command)
+        watchdog_ns = self.config.watchdog_ms * 1_000_000
+        # Read the frozen cache again while it is still valid. The command is then sent more
+        # than one watchdog period after the reply, but less than one period after that read.
+        sleep_until(state.timestamp_ns + watchdog_ns // 2)
+        self.robot.read_state(2)
+        sleep_until(state.timestamp_ns + watchdog_ns * 6 // 5)
+        before = self.fake.fake_mit_writes()
+        with self.assertRaisesRegex(ValueError, "joint feedback is not recent"):
+            self.robot.send_command(replace(command, timestamp_ns=time.monotonic_ns()))
+        self.assertEqual(self.fake.fake_mit_writes(), before)
+        self.assertEqual(self.fake.fake_disables(), 7)
+
+    def test_expired_command_is_rejected_before_transmission(self):
+        self.prepare()
+        controller = GravityCompensation(self.config, self.parameters)
+        controller.initialize()
+        command = controller.compute(self.robot.read_state(1), **self.parameters.operator_kwargs())
+        expired = time.monotonic_ns() - self.config.watchdog_ms * 1_000_000 - 1
+        before = self.fake.fake_mit_writes()
+        with self.assertRaisesRegex(ValueError, "expired or invalid command timestamp"):
+            self.robot.send_command(replace(command, timestamp_ns=expired))
+        self.assertEqual(self.fake.fake_mit_writes(), before)
         self.assertEqual(self.fake.fake_disables(), 7)
 
     def test_disabled_motor_read_requires_new_reply(self):

@@ -26,12 +26,17 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <thread>
 
 namespace {
 void check(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
-template <typename F> void rejects(F action, const char* message) {
-  try { action(); } catch (const std::exception&) { return; }
+template <typename F> void rejects(F action, const char* message, std::string_view expected = {}) {
+  try { action(); } catch (const std::exception& error) {
+    if (std::string_view(error.what()).find(expected) != std::string_view::npos) return;
+    throw std::runtime_error(std::string(message) + ": unexpected error: " + error.what());
+  }
   throw std::runtime_error(message);
 }
 rebot::MitCommand command(const rebot::RobotConfig& cfg) {
@@ -159,10 +164,18 @@ int main() try {
   fake.reset();
   {
     rebot::Robot robot(cfg, REBOT_TEST_MOTOR_LIBRARY);
-    robot.connect(); robot.prepare_mit(command(cfg)); robot.read_state();
+    robot.connect(); robot.prepare_mit(command(cfg));
+    const auto received = robot.read_state().read_at;
     fake.freeze(1);
-    std::this_thread::sleep_for(std::chrono::milliseconds(cfg.watchdog_ms));
-    rejects([&] { robot.send_mit(command(cfg)); }, "commands from frozen feedback");
+    const auto watchdog = std::chrono::milliseconds(cfg.watchdog_ms);
+    // Read the frozen cache again while it is still valid. The command is then sent more
+    // than one watchdog period after the reply, but less than one period after that read.
+    std::this_thread::sleep_until(received + watchdog / 2);
+    robot.read_state();
+    std::this_thread::sleep_until(received + watchdog * 6 / 5);
+    const auto before = fake.mit_writes();
+    rejects([&] { robot.send_mit(command(cfg)); }, "commands from frozen feedback", "joint feedback is not recent");
+    check(fake.mit_writes() == before, "stale feedback must be rejected before motor writes");
     check(fake.disables() == 7, "stale command state must disable all owned motors");
   }
   fake.reset();
