@@ -590,7 +590,7 @@ the development container (`holoscan run-container`) or a host with the SDK whee
 ```bash
 holoscan install --dev --local
 python3 -c "import holoscan.my_module; print(holoscan.my_module.__file__)"
-holoscan install --dev --uninstall --local
+holoscan install holoscan-my-module --dev --uninstall --local
 ```
 
 The hook writes a `.pth` file that points at the staged package, so rebuilding picks up source
@@ -601,18 +601,19 @@ requirements in section 2, pip installs the Module in editable mode along with t
 depends on:
 
 ```bash
-python3 -m venv .venv-module
-source .venv-module/bin/activate
+python3 -m venv ../.venv-my-module
+source ../.venv-my-module/bin/activate
 python -m pip install "scikit-build-core~=1.0.3" cmake ninja pytest
 python -m pip install --no-build-isolation -Ceditable.rebuild=true -e .
 python -m pytest tests/python
+deactivate
 ```
 
-The editable install rebuilds the enabled operators when the package is imported, so source edits
-take effect without reinstalling. It needs `--no-build-isolation` so the rebuild can find CMake
-and Ninja.
+The environment lives outside the Module, so Git doesn't pick it up. The editable install rebuilds
+the enabled operators when the package is imported, so source edits take effect without
+reinstalling. It needs `--no-build-isolation` so the rebuild can find CMake and Ninja.
 
-When the operators are ready, build the wheel:
+When the operators are ready, return to the CLI environment from section 3.2 and build the wheel:
 
 ```bash
 holoscan package holoscan-my-module --pkg-generator WHEEL --dryrun --verbose
