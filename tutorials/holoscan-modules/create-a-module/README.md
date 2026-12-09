@@ -703,23 +703,8 @@ dpkg-deb --info holoscan-my-module_0.1.0_$(dpkg --print-architecture).deb
 dpkg-deb --contents holoscan-my-module_0.1.0_$(dpkg --print-architecture).deb
 ```
 
-The Debian package contains the C++ operators only. If the Module has Python bindings,
-use it by appending its installation path to your local `PYTHONPATH` environment variable:
-
-```bash
-# First run the Python variant as shown in section 4.5.
-cmake --install build/my_module_pipeline --component holoscan-my_module-python_libs \
-  --prefix "$PWD/build/install"
-PYTHONPATH="$PWD/build/install/lib/python3.12/site-packages:$PYTHONPATH" \
-  python3 -c "import holoscan_my_module; print(holoscan_my_module.__file__)"
-```
-
-Pass `--prefix` because the default `/usr/local` prefix isn't writable in the development container
-and isn't on Ubuntu's Python path. Run these commands inside the development container after
-building the application with Python bindings. A prefix inside `build/` stays out of Git.
-Replace `python3.12` if you use a different Python version.
-
-To ship the bindings to Python users instead, build them into a wheel:
+The Debian package contains the C++ operators only. If the Module has Python bindings, build them
+into a standalone wheel:
 
 ```bash
 holoscan package holoscan-my-module --pkg-generator WHEEL --dryrun --verbose
@@ -730,7 +715,32 @@ scikit-build-core builds only the operator and its bindings, configured in `pypr
 writes `build/dist/holoscan_my_module-0.1.0-cp312-abi3-linux_x86_64.whl`. The wheel works with
 Python 3.12 or later on the architecture it was built on, depends on `holoscan-core-cu13`, and
 declares the `holoscan.modules` entry point, so `import holoscan.my_module` works after
-`pip install`.
+`pip install`:
+
+```bash
+python3 -m pip install build/dist/holoscan_my_module-0.1.0-*.whl
+python3 -c "from holoscan.my_module.operators import MyModuleOp"
+```
+
+The development container already provides the SDK, but not as the `holoscan-core-cu13` pip
+distribution. Inside it, add `--user --no-deps` to `pip install` so pip doesn't install a second
+copy of the SDK.
+
+As an alternative to the wheel, install the Python package from the build tree into a writable
+prefix, then put that prefix's `site-packages` in front of `PYTHONPATH`:
+
+```bash
+# First run the Python variant as shown in section 4.5.
+cmake --install build/my_module_pipeline --component holoscan-my_module-python_libs \
+  --prefix "$PWD/build/install"
+export PYTHONPATH="$PWD/build/install/lib/python3.12/site-packages${PYTHONPATH:+:$PYTHONPATH}"
+python3 -c "import holoscan_my_module; print(holoscan_my_module.__file__)"
+```
+
+Pass `--prefix` because the default `/usr/local` prefix isn't writable in the development container
+and isn't on Ubuntu's Python path. Run these commands inside the development container after
+building the application with Python bindings. A prefix inside `build/` stays out of Git.
+Replace `python3.12` if you use a different Python version.
 
 The final proof is installation in a clean consumer where the Holoscan Debian dependency is
 available. Extracting the archive may be useful for inspection, but it does not prove that APT can
@@ -822,7 +832,8 @@ Once you are familiar with the workflow, use this table as a quick reminder:
 | Package | `holoscan package holoscan-<name> --pkg-generator DEB` |
 | Package a Python wheel | `holoscan package holoscan-<name> --pkg-generator WHEEL` |
 | Use the build tree from Python | `holoscan install --dev --local` |
-| Install Python package | Build the Python variant, then `cmake --install build/<module>_pipeline --component holoscan-<module_slug>-python_libs --prefix <dir>` |
+| Install the Python wheel | `python3 -m pip install build/dist/holoscan_<module_slug>-*.whl` (add `--user --no-deps` in the development container) |
+| Install Python package into a prefix | Build the Python variant, then `cmake --install build/<module>_pipeline --component holoscan-<module_slug>-python_libs --prefix <dir>` |
 | Use an explicit root | `holoscan --project-root /path/to/module <command>` |
 
 ## 6. Troubleshooting
@@ -833,7 +844,7 @@ Holoscan CLI `5.0.0` doesn't include the pure-Python Module template. Check
 `holoscan version` and install CLI `5.1.0` or later. Use a CLI 4.x release for an SDK 4 Module.
 
 For a Module with C++ operators, use `--language cpp python` to call them from Python, and
-install the Python package with `cmake --install` or build a wheel as shown in section 4.9.
+build a wheel or install the Python package with `cmake --install` as shown in section 4.9.
 
 ### pip can't find a `holoscan-core-cu13` wheel
 
