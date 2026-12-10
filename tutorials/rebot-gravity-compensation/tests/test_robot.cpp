@@ -26,11 +26,17 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <thread>
 
 namespace {
 void check(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
-template <typename F> void rejects(F action, const char* message) {
-  try { action(); } catch (const std::exception&) { return; }
+template <typename F> void rejects(F action, const char* message, std::string_view expected = {}) {
+  try { action(); } catch (const std::exception& error) {
+    if (std::string_view(error.what()).find(expected) != std::string_view::npos) return;
+    throw std::runtime_error(std::string(message) + ": unexpected error: " + error.what());
+  }
   throw std::runtime_error(message);
 }
 rebot::MitCommand command(const rebot::RobotConfig& cfg) {
@@ -93,11 +99,9 @@ int main() try {
   {
     rebot::Robot robot(cfg, REBOT_TEST_MOTOR_LIBRARY);
     robot.connect();
-    const auto state = robot.read_state();
+    robot.read_state();
     fake.freeze(1);
-    const auto cached = robot.read_state();
-    check(cached.position == state.position && cached.read_at >= state.read_at,
-          "stock ABI must accept repeated cache values without claiming sensor freshness");
+    rejects([&] { robot.read_state(std::chrono::milliseconds(5)); }, "accepts cached feedback without a new reply");
   }
   check(fake.writes() == 0, "feedback reads must not change motor settings");
   fake.reset(); fake.freeze(1);
@@ -146,12 +150,41 @@ int main() try {
   {
     rebot::Robot robot(cfg, REBOT_TEST_MOTOR_LIBRARY);
     robot.connect(); robot.prepare_mit(command(cfg)); robot.read_state();
+    robot.send_mit(command(cfg));
     fake.freeze(1);
-    robot.read_state(); robot.send_mit(command(cfg));
-    check(fake.disables() == 0, "stock ABI cannot detect silence after valid cached feedback");
+    const auto before = robot.read_state();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    const auto aging = robot.read_state();
+    check(aging.read_at - before.read_at < std::chrono::milliseconds(1),
+          "state time must be the motor reply time, not the host read time");
+    std::this_thread::sleep_for(std::chrono::milliseconds(cfg.watchdog_ms));
+    rejects([&] { robot.read_state(); }, "accepts frozen feedback");
+    check(fake.disables() == 7, "frozen feedback must disable all owned motors");
+  }
+  fake.reset();
+  {
+    rebot::Robot robot(cfg, REBOT_TEST_MOTOR_LIBRARY);
+    robot.connect(); robot.prepare_mit(command(cfg));
+    const auto received = robot.read_state().read_at;
+    fake.freeze(1);
+    const auto watchdog = std::chrono::milliseconds(cfg.watchdog_ms);
+    // Read the frozen cache again while it is still valid. The command is then sent more
+    // than one watchdog period after the reply, but less than one period after that read.
+    std::this_thread::sleep_until(received + watchdog / 2);
+    robot.read_state();
+    std::this_thread::sleep_until(received + watchdog * 6 / 5);
+    const auto before = fake.mit_writes();
+    rejects([&] { robot.send_mit(command(cfg)); }, "commands from frozen feedback", "joint feedback is not recent");
+    check(fake.mit_writes() == before, "stale feedback must be rejected before motor writes");
+    check(fake.disables() == 7, "stale command state must disable all owned motors");
+  }
+  fake.reset();
+  {
+    rebot::Robot robot(cfg, REBOT_TEST_MOTOR_LIBRARY);
+    robot.connect(); robot.prepare_mit(command(cfg));
   }
   check(fake.disables() == 7, "destruction must disable owned motors");
-  std::cout << "Driver limits, ownership, failures, and stock cache limitation passed\n";
+  std::cout << "Driver limits, ownership, failures, and feedback freshness passed\n";
 } catch (const std::exception& error) {
   std::cerr << error.what() << '\n'; return 1;
 }
